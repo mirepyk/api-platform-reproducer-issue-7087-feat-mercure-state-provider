@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Mercure state provider issue reproducer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+
+        .update {
+            background: #f5f5f5;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 5px;
+            border-left: 4px solid #3498db;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .data {
+            white-space: pre-wrap;
+            font-family: monospace;
+            background: #f0f0f0;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+
+        #status {
+            padding: 10px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+
+        .green {
+            color: #155724;
+            border-left: 4px solid #28a745;
+            background: #d4edda;
+        }
+
+        .red {
+            color: #721c24;
+            border-left: 4px solid #dc3545;
+            background: #edd4d4;
+        }
+
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Mercure state provider issue reproducer</h1>
+    <p>Open the javascript console to inspect data from the updates.</p>
+
+    <div id="status" class="red">Connecting to Mercure hub...</div>
+
+    <div class="card">
+        <h2>Issue with Mercure State Provider</h2>
+        <p>When an entity is updated, Mercure should publish the entity with all computed fields that would be returned
+            by the API endpoint. However, it currently bypasses the state provider.</p>
+
+
+    </div>
+
+    <button onclick="createGreeting()">Create greeting</button>
+
+    <h2>Received Updates:</h2>
+    <div id="updates"></div>
+
+
+
+    <script>
+        const id = 1;
+        const hubUrl = new URL('/.well-known/mercure', window.location.origin).toString();
+        const topic = 'https://localhost/greetings/{id}';
+
+        const topicuri = `${hubUrl}?topic=${topic}`;
+
+        const eventSource = new EventSource(topicuri);
+
+        const statusDiv = document.getElementById('status');
+        const updatesDiv = document.getElementById('updates');
+
+        eventSource.onopen = function () {
+            statusDiv.textContent = 'Connected to Mercure hub - waiting for updates...';
+            statusDiv.className = 'green';
+        };
+
+        eventSource.onerror = function () {
+            statusDiv.textContent = 'Connection error - retrying...';
+            statusDiv.className = 'red';
+        };
+
+        eventSource.onmessage = function (event) {
+            const update = document.createElement('div');
+            update.className = 'update';
+
+            console.log("event.data", event.data);
+
+            const data = document.createElement('div');
+            data.className = 'data';
+            try {
+                const parsed = JSON.parse(event.data);
+                console.log("parsed", parsed);
+                data.innerHTML = JSON.stringify(parsed, null, 2);
+
+                if (parsed.providerComputedField === "state provider was called !") {
+                    statusDiv.textContent = 'Issue resolved';
+                    statusDiv.className = 'green';
+                } else {
+                    statusDiv.textContent = 'Issue not resolved';
+                    statusDiv.className = 'red';
+                }
+            } catch (e) {
+                console.log("Error while parsing event.data", e);
+                data.textContent = event.data;
+            }
+
+            update.appendChild(data);
+            updatesDiv.insertBefore(update, updatesDiv.firstChild);
+        };
+
+        let greetingNumber = 0;
+
+        function createGreeting() {
+            greetingNumber++;
+            console.log("createGreeting ", greetingNumber);
+
+            const greeting = {
+                name: 'ReproducerTest ' + greetingNumber
+            };
+            const request = fetch('/greetings', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/ld+json'
+                },
+                body: JSON.stringify(greeting)
+            });
+            request
+                .then(response => response.json())
+                .then(data => {
+                    console.log("response from createGreeting", data);
+                });
+            return request;
+        }
+    </script>
+
+
+</body>
+
+</html>
